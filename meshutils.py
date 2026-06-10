@@ -1,23 +1,5 @@
 
 def writeply(X,color,tri,filename):
-    """
-    Save out a triangulated mesh to a ply file
-    
-    Parameters
-    ----------
-    X : 2D numpy.array (dtype=float)
-        vertex coordinates shape (3,Nvert)
-        
-    color : 2D numpy.array (dtype=float)
-        vertex colors shape (3,Nvert)
-        should be float in range (0..1)
-        
-    tri : 2D numpy.array (dtype=float)
-        triangular faces shape (Ntri,3)
-        
-    filename : string
-        filename to save to    
-    """
     f = open(filename,"w");
     f.write('ply\n');
     f.write('format ascii 1.0\n');

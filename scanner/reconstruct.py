@@ -82,25 +82,6 @@ def triangulate(pts2L, camL, pts2R, camR):
 
 
 def reconstruct(scan_dir, camL, camR, params, bg_dir=None, cache_path=None):
-    """
-    Run full decode + triangulate pipeline on one scan directory.
-    Results cached to pickle to avoid rerunning.
-
-    Parameters
-    ----------
-    scan_dir   : Path - directory containing frame_C0/C1_##_u.png and color_C0/C1_##_u.png
-    camL       : Camera - calibrated left camera
-    camR       : Camera - calibrated right camera
-    params     : dict   - pipeline parameters (see config.py DEFAULT_PARAMS)
-    bg_dir     : Path   - directory containing background color images (color_C0/C1_00_u.png).
-                          If None, falls back to scan_dir. Pass SCANS[0] for grabs 1-4 so all
-                          scans share the same static background reference from grab_0.
-    cache_path : Path   - where to cache ScanData (default: scan_dir/scandata.pkl)
-
-    Returns
-    -------
-    data : ScanData with pts3, pts2L, pts2R, colors
-    """
     scan_dir = Path(scan_dir)
     bg_dir   = Path(bg_dir) if bg_dir is not None else scan_dir
     
@@ -127,19 +108,15 @@ def reconstruct(scan_dir, camL, camR, params, bg_dir=None, cache_path=None):
 
     h, w = HL.shape
 
-    # combine H and V into single 20-bit code per pixel
     CL = (1024.0 * HL + VL).astype(np.int32)
     CR = (1024.0 * HR + VR).astype(np.int32)
     maskL = HmaskL & VmaskL
     maskR = HmaskR & VmaskR
 
-    # background subtraction — compare current scan's object image against the
-    # reference background from bg_dir (grab_0 for all scans, since the turntable
-    # background is static across all grabs)
     bg_thresh = params.get('bg_threshold', 10)
     for cam_id in ['C0', 'C1']:
-        obj_path = scan_dir / f"color_{cam_id}_01_u.png"   # lit object, always from current scan
-        bg_path  = bg_dir   / f"color_{cam_id}_00_u.png"   # empty background, from bg_dir
+        obj_path = scan_dir / f"color_{cam_id}_01_u.png" 
+        bg_path = bg_dir / f"color_{cam_id}_00_u.png"
         if obj_path.exists() and bg_path.exists():
             obj_img = cv2.imread(str(obj_path)).astype(float)
             bg_img  = cv2.imread(str(bg_path)).astype(float)
@@ -155,7 +132,6 @@ def reconstruct(scan_dir, camL, camR, params, bg_dir=None, cache_path=None):
 
     print(f"  After bg subtraction: maskL={maskL.sum():,}, maskR={maskR.sum():,}")
 
-    # find pixels with matching codes in both cameras
     CL_flat = CL.flatten()
     CR_flat = CR.flatten()
     valid_L = np.where(maskL.flatten())[0]
@@ -164,37 +140,32 @@ def reconstruct(scan_dir, camL, camR, params, bg_dir=None, cache_path=None):
     codesL = CL_flat[valid_L]
     codesR = CR_flat[valid_R]
 
-    # deduplicate codes (keep first occurrence of each code per camera)
     uL, firstL = np.unique(codesL, return_index=True)
     uR, firstR = np.unique(codesR, return_index=True)
     validL_unique = valid_L[firstL]
     validR_unique = valid_R[firstR]
 
-    # find codes present in both cameras
     common, idxL, idxR = np.intersect1d(uL, uR, return_indices=True)
     matchL = validL_unique[idxL]
     matchR = validR_unique[idxR]
 
-    # convert flat indices back to 2D pixel coordinates
     xx, yy = np.meshgrid(range(w), range(h))
     xx = xx.reshape(-1, 1)
     yy = yy.reshape(-1, 1)
-    pts2L = np.concatenate((xx[matchL], yy[matchL]), axis=1).T  # (2, N)
-    pts2R = np.concatenate((xx[matchR], yy[matchR]), axis=1).T  # (2, N)
+    pts2L = np.concatenate((xx[matchL], yy[matchL]), axis=1).T
+    pts2R = np.concatenate((xx[matchR], yy[matchR]), axis=1).T
 
     print(f"  Triangulating {pts2L.shape[1]:,} correspondences...")
     pts3 = triangulate(pts2L, camL, pts2R, camR)
 
-    # extract RGB colors for each point from the current scan's left color image
-    # use the object image (_01) so colors reflect the gnome under normal lighting
     color_path = scan_dir / "color_C0_01_u.png"
     if not color_path.exists():
-        color_path = scan_dir / "color_C0_00_u.png"  # fallback if _01 missing
+        color_path = scan_dir / "color_C0_00_u.png"
     color_img = cv2.imread(str(color_path))
     color_img = cv2.cvtColor(color_img, cv2.COLOR_BGR2RGB)
     px = np.clip(pts2L[0].astype(int), 0, w-1)
     py = np.clip(pts2L[1].astype(int), 0, h-1)
-    colors = color_img[py, px].T.astype(float)  # (3, N) RGB
+    colors = color_img[py, px].T.astype(float)
 
     data = ScanData(pts3=pts3, pts2L=pts2L, pts2R=pts2R, colors=colors)
 

@@ -137,8 +137,6 @@ def load_calibration(calib_dir, cache_path=None):
             return pickle.load(f)
 
     print("Running calibration from checkerboard images...")
-
-    # 6x8 inner corners, 2.8mm squares — matches professor's calibrate.py exactly
     BOARD = (8, 6)
     objp = np.zeros((BOARD[0] * BOARD[1], 3), np.float32)
     objp[:, :2] = 2.8 * np.mgrid[0:BOARD[0], 0:BOARD[1]].T.reshape(-1, 2)
@@ -162,7 +160,6 @@ def load_calibration(calib_dir, cache_path=None):
 
             ret, corners = cv2.findChessboardCorners(gray, BOARD, None)
             if ret:
-                # refine corner locations to subpixel accuracy
                 criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.001)
                 corners = cv2.cornerSubPix(gray, corners, (11, 11), (-1, -1), criteria)
                 obj_points.append(objp)
@@ -175,7 +172,6 @@ def load_calibration(calib_dir, cache_path=None):
             obj_points, img_points, img_size, None, None
         )
 
-        # average fx and fy into a single focal length as in assignment 3
         f = (K[0, 0] + K[1, 1]) / 2.0
         c = np.array([[K[0, 2]], [K[1, 2]]])
 

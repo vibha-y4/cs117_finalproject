@@ -11,8 +11,6 @@ BOARD = (8, 6)
 objp = np.zeros((BOARD[0] * BOARD[1], 3), np.float32)
 objp[:, :2] = 2.8 * np.mgrid[0:BOARD[0], 0:BOARD[1]].T.reshape(-1, 2)
 
-# collect matching checkerboard detections from BOTH cameras simultaneously
-# both cameras must see the board in the same image index
 files_C0 = sorted(CALIB_DIR.glob("frame_C0_*_u.png"))
 files_C1 = sorted(CALIB_DIR.glob("frame_C1_*_u.png"))
 
@@ -49,7 +47,6 @@ KR = calib['C1']['camera_matrix']
 distL = calib['C0']['dist']
 distR = calib['C1']['dist']
 
-# stereo calibrate — fixes intrinsics, solves for R and t between cameras
 flags = cv2.CALIB_FIX_INTRINSIC
 ret, KL, distL, KR, distR, R, t, E, F = cv2.stereoCalibrate(
     obj_points, img_points_L, img_points_R,
@@ -62,7 +59,6 @@ print(f"Rotation R:\n{R}")
 print(f"Translation t: {t.T}")
 print(f"Baseline: {np.linalg.norm(t):.2f} mm")
 
-# set camL at origin, camR relative to camL
 camL = Camera(
     f=calib['C0']['f'],
     c=calib['C0']['c'],
